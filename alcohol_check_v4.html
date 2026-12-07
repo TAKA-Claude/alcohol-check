@@ -101,6 +101,8 @@
   .insp-radio input { display: none; }
   .insp-radio.ok-side input:checked + label { border-color: var(--ok); background: #dcfce7; color: var(--ok); }
   .insp-radio.ng-side input:checked + label { border-color: var(--ng); background: #fee2e2; color: var(--ng); }
+  .insp-unselected td { background: #fffbeb; }
+  .insp-unselected td:first-child { border-left: 3px solid var(--warn); padding-left: 6px; }
 
   /* 写真アップロード */
   .photo-area { border: 2px dashed var(--border); border-radius: 10px; padding: 20px;
@@ -500,6 +502,8 @@ function buildInspTable() {
   const tbody = document.getElementById('inspTableBody');
   INSPECTION_ITEMS.forEach(item => {
     const tr = document.createElement('tr');
+    tr.id = 'insp_row_' + item.id;
+    tr.classList.add('insp-unselected');
     tr.innerHTML = `
       <td>
         <strong>${item.label}</strong>
@@ -508,7 +512,7 @@ function buildInspTable() {
       <td>
         <div class="insp-radio">
           <div class="insp-radio ok-side">
-            <input type="radio" name="insp_${item.id}" id="insp_${item.id}_ok" value="ok" checked>
+            <input type="radio" name="insp_${item.id}" id="insp_${item.id}_ok" value="ok">
             <label for="insp_${item.id}_ok">✅ OK</label>
           </div>
           <div class="insp-radio ng-side">
@@ -518,6 +522,12 @@ function buildInspTable() {
         </div>
       </td>`;
     tbody.appendChild(tr);
+    // 選択時にハイライト解除
+    tr.querySelectorAll('input[type=radio]').forEach(radio => {
+      radio.addEventListener('change', () => {
+        document.getElementById('insp_row_' + item.id).classList.remove('insp-unselected');
+      });
+    });
   });
 }
 
@@ -682,6 +692,15 @@ function validateStep(n) {
   if (n === 1) {
     const v = document.getElementById('alcValue').value;
     if (v === '' || isNaN(parseFloat(v))) { alert('測定値を入力してください'); return false; }
+  }
+  if (n === 3) {
+    const unselected = INSPECTION_ITEMS.filter(item =>
+      !document.querySelector(`input[name=insp_${item.id}]:checked`)
+    );
+    if (unselected.length > 0) {
+      alert('未選択の点検項目があります：\n' + unselected.map(i => '・' + i.label).join('\n'));
+      return false;
+    }
   }
   return true;
 }
@@ -898,6 +917,14 @@ function resetForm() {
   document.getElementById('notes').value = '';
   document.getElementById('signName').value = '';
   document.querySelectorAll('input[type=radio]').forEach(r => { r.checked = r.defaultChecked; });
+  INSPECTION_ITEMS.forEach(item => {
+    const row = document.getElementById('insp_row_' + item.id);
+    if (row) row.classList.add('insp-unselected');
+    ['ok','ng'].forEach(v => {
+      const el = document.getElementById(`insp_${item.id}_${v}`);
+      if (el) el.checked = false;
+    });
+  });
   ['alcPhotoPreview','tempPhotoPreview','inspPhotoPreview'].forEach(id => {
     const el = document.getElementById(id); if(el) el.innerHTML='';
   });
