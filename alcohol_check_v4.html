@@ -1,0 +1,1341 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>アルコールチェック記録</title>
+<style>
+  :root {
+    --primary: #1a56a0;
+    --primary-light: #e8f0fb;
+    --success: #1a7a3c;
+    --success-light: #e6f4ec;
+    --warning: #b45309;
+    --warning-light: #fef3c7;
+    --danger: #c0392b;
+    --danger-light: #fdecea;
+    --gray100: #f5f5f5;
+    --gray200: #e5e5e5;
+    --gray500: #737373;
+    --gray900: #171717;
+    --radius: 10px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Yu Gothic', sans-serif;
+    background: var(--gray100);
+    color: var(--gray900);
+    min-height: 100vh;
+    padding-bottom: 40px;
+  }
+
+  /* ヘッダー */
+  .app-header {
+    background: var(--primary);
+    color: #fff;
+    padding: 14px 16px;
+    text-align: center;
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.2);
+  }
+  .app-header h1 { font-size: 17px; font-weight: 700; }
+  .app-header .sub { font-size: 12px; opacity: 0.8; margin-top: 2px; }
+
+  /* ステッパー */
+  .stepper {
+    display: flex;
+    background: #fff;
+    border-bottom: 1px solid var(--gray200);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .stepper::-webkit-scrollbar { display: none; }
+  .step-item {
+    flex: 1;
+    min-width: 72px;
+    padding: 8px 4px;
+    text-align: center;
+    font-size: 10px;
+    color: var(--gray500);
+    border-bottom: 3px solid transparent;
+    cursor: pointer;
+    transition: all 0.2s;
+    white-space: nowrap;
+  }
+  .step-item .step-num {
+    display: block;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: var(--gray200);
+    color: var(--gray500);
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 22px;
+    margin: 0 auto 3px;
+  }
+  .step-item.active { color: var(--primary); border-bottom-color: var(--primary); }
+  .step-item.active .step-num { background: var(--primary); color: #fff; }
+  .step-item.done .step-num { background: var(--success); color: #fff; }
+  .step-item.done { color: var(--success); }
+
+  /* コンテンツ */
+  .content { padding: 14px; max-width: 540px; margin: 0 auto; }
+
+  /* セクションカード */
+  .card {
+    background: #fff;
+    border-radius: var(--radius);
+    padding: 16px;
+    margin-bottom: 12px;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.07);
+  }
+  .card-title {
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--primary);
+    margin-bottom: 12px;
+    padding-bottom: 8px;
+    border-bottom: 2px solid var(--primary-light);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  /* フォーム要素 */
+  .form-group { margin-bottom: 14px; }
+  .form-label {
+    display: block;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--gray500);
+    margin-bottom: 5px;
+  }
+  .form-label .required {
+    color: var(--danger);
+    margin-left: 2px;
+  }
+  .form-control {
+    width: 100%;
+    padding: 10px 12px;
+    border: 1.5px solid var(--gray200);
+    border-radius: 8px;
+    font-size: 15px;
+    background: #fff;
+    appearance: none;
+    -webkit-appearance: none;
+    color: var(--gray900);
+  }
+  .form-control:focus {
+    outline: none;
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px rgba(26,86,160,0.1);
+  }
+  select.form-control {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%23737373' d='M6 8L1 3h10z'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 12px center;
+    padding-right: 32px;
+  }
+
+  /* ラジオ・チェック風ボタン */
+  .radio-group, .check-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .radio-btn, .check-btn {
+    flex: 1;
+    min-width: 70px;
+    padding: 9px 6px;
+    border: 1.5px solid var(--gray200);
+    border-radius: 8px;
+    text-align: center;
+    font-size: 13px;
+    cursor: pointer;
+    transition: all 0.15s;
+    background: #fff;
+    user-select: none;
+  }
+  .radio-btn.selected {
+    border-color: var(--primary);
+    background: var(--primary-light);
+    color: var(--primary);
+    font-weight: 700;
+  }
+  .radio-btn.ng-selected {
+    border-color: var(--danger);
+    background: var(--danger-light);
+    color: var(--danger);
+    font-weight: 700;
+  }
+  .check-btn.checked {
+    border-color: var(--success);
+    background: var(--success-light);
+    color: var(--success);
+    font-weight: 700;
+  }
+
+  /* 点検項目リスト（追加しやすい設計） */
+  .inspection-list { display: flex; flex-direction: column; gap: 8px; }
+  .inspection-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 12px;
+    border: 1.5px solid var(--gray200);
+    border-radius: 8px;
+    background: #fafafa;
+    gap: 8px;
+  }
+  .inspection-label {
+    font-size: 14px;
+    flex: 1;
+    font-weight: 500;
+  }
+  .inspection-label small {
+    display: block;
+    font-size: 11px;
+    color: var(--gray500);
+    font-weight: 400;
+  }
+  .inspection-btns {
+    display: flex;
+    gap: 6px;
+  }
+  .insp-btn {
+    padding: 6px 14px;
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 700;
+    border: 1.5px solid var(--gray200);
+    background: #fff;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .insp-btn.ok { border-color: var(--success); color: var(--success); }
+  .insp-btn.ok.selected { background: var(--success); color: #fff; }
+  .insp-btn.ng { border-color: var(--danger); color: var(--danger); }
+  .insp-btn.ng.selected { background: var(--danger); color: #fff; }
+
+  /* 体温入力 */
+  .temp-input-wrap {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .temp-input {
+    width: 120px;
+    padding: 10px 12px;
+    border: 1.5px solid var(--gray200);
+    border-radius: 8px;
+    font-size: 20px;
+    font-weight: 700;
+    text-align: center;
+  }
+  .temp-unit { font-size: 18px; color: var(--gray500); }
+
+  /* 画像アップロード */
+  .img-upload-area {
+    border: 2px dashed var(--gray200);
+    border-radius: 8px;
+    padding: 16px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.2s;
+    background: #fafafa;
+  }
+  .img-upload-area:hover, .img-upload-area.has-img {
+    border-color: var(--primary);
+    background: var(--primary-light);
+  }
+  .img-upload-area input { display: none; }
+  .img-upload-area .upload-icon { font-size: 28px; margin-bottom: 6px; }
+  .img-upload-area .upload-text { font-size: 13px; color: var(--gray500); }
+  .img-preview {
+    width: 100%;
+    max-height: 180px;
+    object-fit: cover;
+    border-radius: 6px;
+    margin-top: 8px;
+    display: none;
+  }
+  .img-preview.show { display: block; }
+
+  /* アルコール測定値 */
+  .alc-value-wrap {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .alc-value-input {
+    width: 140px;
+    padding: 12px;
+    border: 1.5px solid var(--gray200);
+    border-radius: 8px;
+    font-size: 24px;
+    font-weight: 700;
+    text-align: center;
+  }
+  .alc-unit { font-size: 15px; color: var(--gray500); }
+  .alc-result-badge {
+    padding: 6px 16px;
+    border-radius: 20px;
+    font-size: 15px;
+    font-weight: 700;
+    display: inline-block;
+    margin-top: 8px;
+  }
+  .alc-ok { background: var(--success-light); color: var(--success); }
+  .alc-ng { background: var(--danger-light); color: var(--danger); animation: pulse 1s infinite; }
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.6; }
+  }
+
+  /* 自己申告サイン */
+  .sign-section {
+    background: var(--primary-light);
+    border: 2px solid var(--primary);
+    border-radius: var(--radius);
+    padding: 16px;
+    margin-bottom: 12px;
+    text-align: center;
+  }
+  .sign-section p {
+    font-size: 13px;
+    color: var(--primary);
+    margin-bottom: 12px;
+    font-weight: 500;
+    line-height: 1.6;
+  }
+  .sign-btn {
+    width: 100%;
+    padding: 14px;
+    background: var(--primary);
+    color: #fff;
+    border: none;
+    border-radius: 8px;
+    font-size: 16px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 0.2s;
+  }
+  .sign-btn:active { background: #0f3d7a; }
+  .sign-btn.signed {
+    background: var(--success);
+    cursor: default;
+  }
+  .sign-timestamp {
+    font-size: 12px;
+    color: var(--success);
+    margin-top: 8px;
+    font-weight: 600;
+  }
+
+  /* ボタン */
+  .btn {
+    width: 100%;
+    padding: 14px;
+    border: none;
+    border-radius: 8px;
+    font-size: 16px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.2s;
+    margin-top: 4px;
+  }
+  .btn-primary { background: var(--primary); color: #fff; }
+  .btn-primary:active { background: #0f3d7a; }
+  .btn-primary:disabled { background: var(--gray200); color: var(--gray500); cursor: not-allowed; }
+  .btn-success { background: var(--success); color: #fff; }
+  .btn-success:disabled { background: var(--gray200); color: var(--gray500); cursor: not-allowed; }
+  .btn-outline {
+    background: #fff;
+    color: var(--primary);
+    border: 2px solid var(--primary);
+  }
+
+  /* ナビゲーション */
+  .nav-btns {
+    display: flex;
+    gap: 10px;
+    margin-top: 16px;
+  }
+  .nav-btns .btn { margin-top: 0; }
+  .btn-back { background: #fff; color: var(--gray500); border: 1.5px solid var(--gray200); }
+
+  /* GPS情報 */
+  .gps-info {
+    font-size: 12px;
+    color: var(--gray500);
+    padding: 8px 10px;
+    background: var(--gray100);
+    border-radius: 6px;
+    margin-top: 6px;
+  }
+  .gps-info.ok { color: var(--success); background: var(--success-light); }
+  .gps-info.error { color: var(--danger); background: var(--danger-light); }
+
+  /* 下書き通知 */
+  .draft-notice {
+    font-size: 11px;
+    color: var(--gray500);
+    text-align: right;
+    margin-top: 4px;
+    min-height: 16px;
+  }
+
+  /* 送信中オーバーレイ */
+  .overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.5);
+    z-index: 1000;
+    align-items: center;
+    justify-content: center;
+  }
+  .overlay.show { display: flex; }
+  .overlay-box {
+    background: #fff;
+    border-radius: var(--radius);
+    padding: 32px 24px;
+    text-align: center;
+    min-width: 240px;
+  }
+  .spinner {
+    width: 40px;
+    height: 40px;
+    border: 4px solid var(--gray200);
+    border-top-color: var(--primary);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+    margin: 0 auto 16px;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* 完了画面 */
+  .complete-screen {
+    display: none;
+    text-align: center;
+    padding: 40px 20px;
+  }
+  .complete-screen.show { display: block; }
+  .complete-icon { font-size: 64px; margin-bottom: 16px; }
+  .complete-title { font-size: 20px; font-weight: 700; color: var(--success); margin-bottom: 8px; }
+  .complete-sub { font-size: 14px; color: var(--gray500); margin-bottom: 24px; }
+
+  /* NG警告バナー */
+  .ng-banner {
+    display: none;
+    background: var(--danger);
+    color: #fff;
+    padding: 12px 16px;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: 700;
+    margin-bottom: 12px;
+    text-align: center;
+  }
+  .ng-banner.show { display: block; }
+
+  /* 注記 */
+  .hint { font-size: 11px; color: var(--gray500); margin-top: 4px; }
+</style>
+</head>
+<body>
+
+<header class="app-header">
+  <h1>🚐 乗務前・後チェック記録</h1>
+  <div class="sub">ともなり福祉サービス</div>
+</header>
+
+<!-- ステッパー -->
+<div class="stepper" id="stepper">
+  <div class="step-item active" data-step="1" onclick="goToStep(1)">
+    <span class="step-num">1</span>基本情報
+  </div>
+  <div class="step-item" data-step="2" onclick="goToStep(2)">
+    <span class="step-num">2</span>健康確認
+  </div>
+  <div class="step-item" data-step="3" onclick="goToStep(3)">
+    <span class="step-num">3</span>車両点検
+  </div>
+  <div class="step-item" data-step="4" onclick="goToStep(4)">
+    <span class="step-num">4</span>アルコール
+  </div>
+  <div class="step-item" data-step="5" onclick="goToStep(5)">
+    <span class="step-num">5</span>確認・送信
+  </div>
+</div>
+
+<div class="content">
+
+  <!-- ===== STEP 1: 基本情報 ===== -->
+  <div id="step1" class="step-content">
+    <div class="card">
+      <div class="card-title">👤 乗務員・車両情報</div>
+
+      <div class="form-group">
+        <label class="form-label">乗務員名<span class="required">*</span></label>
+        <select id="staffName" class="form-control" onchange="onStaffChange()">
+          <option value="">— 選択してください —</option>
+        </select>
+        <p class="hint">※ 前回の選択を記憶します</p>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">車両番号<span class="required">*</span></label>
+        <select id="vehicleNo" class="form-control" onchange="onVehicleChange()">
+          <option value="">— 選択してください —</option>
+        </select>
+        <p class="hint">※ 前回の選択を記憶します</p>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">乗務タイミング<span class="required">*</span></label>
+        <div class="radio-group">
+          <div class="radio-btn" id="timing-before" onclick="selectTiming('乗務前')">🌅 乗務前</div>
+          <div class="radio-btn" id="timing-after" onclick="selectTiming('乗務後')">🌙 乗務後</div>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">確認者（管理者名）<span class="required">*</span></label>
+        <select id="confirmPerson" class="form-control">
+          <option value="">— 選択してください —</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="draft-notice" id="draftNotice1"></div>
+    <button class="btn btn-primary" onclick="goStep1to2()">次へ → 健康確認</button>
+  </div>
+
+  <!-- ===== STEP 2: 健康チェック（乗務前のみ） ===== -->
+  <div id="step2" class="step-content" style="display:none">
+    <div id="healthSkipNote" class="card" style="display:none">
+      <div class="card-title">ℹ️ 乗務後の健康確認</div>
+      <p style="font-size:14px;color:var(--gray500)">乗務後はSTEP2をスキップします。</p>
+    </div>
+
+    <div id="healthCheck" class="card">
+      <div class="card-title">🌡️ 健康チェック（乗務前）</div>
+
+      <div class="form-group">
+        <label class="form-label">体温<span class="required">*</span></label>
+        <div class="temp-input-wrap">
+          <input type="number" id="temperature" class="form-control temp-input"
+            step="0.1" min="35.0" max="42.0" placeholder="36.5"
+            oninput="onTempInput(); scheduleAutosave()">
+          <span class="temp-unit">℃</span>
+        </div>
+        <div id="tempAlert" style="margin-top:6px;display:none" class="ng-banner">
+          ⚠️ 体温が高い可能性があります（37.5℃以上）
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">体温計の画像（任意）</label>
+        <div class="img-upload-area" onclick="document.getElementById('tempImg').click()">
+          <input type="file" id="tempImg" accept="image/*" capture="environment"
+            onchange="previewImage(this,'tempImgPreview','tempUploadArea')">
+          <div class="upload-icon">📷</div>
+          <div class="upload-text">体温計の画面を撮影</div>
+        </div>
+        <img id="tempImgPreview" class="img-preview">
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">乗務6時間前から体調不良はありましたか？<span class="required">*</span></label>
+        <div class="radio-group">
+          <div class="radio-btn" id="sick6h-no" onclick="selectRadio('sick6h','なし')">✅ なし</div>
+          <div class="radio-btn ng-selected" id="sick6h-yes" onclick="selectRadio('sick6h','あり')" style="border-color:var(--gray200);background:#fff;color:var(--gray900)">⚠️ あり</div>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">睡眠5時間以上取れましたか？<span class="required">*</span></label>
+        <div class="radio-group">
+          <div class="radio-btn" id="sleep5h-yes" onclick="selectRadio('sleep5h','はい')">✅ はい</div>
+          <div class="radio-btn" id="sleep5h-no" onclick="selectRadio('sleep5h','いいえ')">⚠️ いいえ</div>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">頭痛・めまい・吐き気などはありますか？<span class="required">*</span></label>
+        <div class="radio-group">
+          <div class="radio-btn" id="headache-no" onclick="selectRadio('headache','なし')">✅ なし</div>
+          <div class="radio-btn" id="headache-yes" onclick="selectRadio('headache','あり')">⚠️ あり</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="draft-notice" id="draftNotice2"></div>
+    <div class="nav-btns">
+      <button class="btn btn-back" onclick="goToStep(1)">← 戻る</button>
+      <button class="btn btn-primary" onclick="goStep2to3()">次へ → 車両点検</button>
+    </div>
+  </div>
+
+  <!-- ===== STEP 3: 車両点検 ===== -->
+  <div id="step3" class="step-content" style="display:none">
+
+    <div id="inspSkipNote" class="card" style="display:none">
+      <div class="card-title">ℹ️ 乗務後の車両点検</div>
+      <p style="font-size:14px;color:var(--gray500)">乗務後は主な項目のみ確認します。</p>
+    </div>
+
+    <!-- 車両点検（追加しやすい設計：INSPECTION_ITEMS配列で管理） -->
+    <div class="card" id="basicInspCard">
+      <div class="card-title">🚗 基本点検</div>
+      <div class="inspection-list" id="basicInspList"></div>
+    </div>
+
+    <div class="card" id="welfareInspCard">
+      <div class="card-title">♿ 福祉機器チェック</div>
+      <div class="inspection-list" id="welfareInspList"></div>
+    </div>
+
+    <div class="card" id="infectInspCard">
+      <div class="card-title">🧴 感染対策チェック</div>
+      <div class="inspection-list" id="infectInspList"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">⛽ 燃料確認</div>
+      <div class="form-group">
+        <div class="radio-group">
+          <div class="radio-btn" id="fuel-full" onclick="selectFuel('満タン')">⛽ 満タン</div>
+          <div class="radio-btn" id="fuel-half" onclick="selectFuel('半分以上')">🔋 半分以上</div>
+          <div class="radio-btn" id="fuel-low" onclick="selectFuel('要給油')">⚠️ 要給油</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">📷 点検時の画像（任意）</div>
+      <div class="img-upload-area" onclick="document.getElementById('inspImg').click()">
+        <input type="file" id="inspImg" accept="image/*" capture="environment"
+          onchange="previewImage(this,'inspImgPreview','inspUploadArea')">
+        <div class="upload-icon">📷</div>
+        <div class="upload-text">車両・機器の状態を撮影</div>
+      </div>
+      <img id="inspImgPreview" class="img-preview">
+    </div>
+
+    <div class="form-group card">
+      <div class="card-title">📝 備考</div>
+      <textarea id="inspRemarks" class="form-control" rows="2"
+        placeholder="気になる点があれば記入（任意）"
+        oninput="scheduleAutosave()"></textarea>
+    </div>
+
+    <div class="draft-notice" id="draftNotice3"></div>
+    <div class="nav-btns">
+      <button class="btn btn-back" onclick="goToStep(2)">← 戻る</button>
+      <button class="btn btn-primary" onclick="goStep3to4()">次へ → アルコールチェック</button>
+    </div>
+  </div>
+
+  <!-- ===== STEP 4: アルコールチェック ===== -->
+  <div id="step4" class="step-content" style="display:none">
+
+    <div class="card">
+      <div class="card-title">🔬 アルコール検知</div>
+
+      <div class="form-group">
+        <label class="form-label">測定値<span class="required">*</span></label>
+        <div class="alc-value-wrap">
+          <input type="number" id="alcValue" class="form-control alc-value-input"
+            step="0.001" min="0" max="2.000" placeholder="0.000"
+            oninput="onAlcInput(); scheduleAutosave()">
+          <span class="alc-unit">mg/L</span>
+        </div>
+        <div id="alcResultBadge" style="margin-top:8px"></div>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">検知器の画像<span class="required">*</span></label>
+        <div class="img-upload-area" id="alcImgArea" onclick="document.getElementById('alcImg').click()">
+          <input type="file" id="alcImg" accept="image/*" capture="environment"
+            onchange="previewImage(this,'alcImgPreview','alcImgArea')">
+          <div class="upload-icon">📷</div>
+          <div class="upload-text">検知器の画面を撮影してください</div>
+        </div>
+        <img id="alcImgPreview" class="img-preview">
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">確認方法</label>
+        <div id="confirmMethodDisplay" class="gps-info">
+          検知器使用（画像添付により自動記録）
+        </div>
+        <p class="hint">画像添付 → 「検知器使用（画像あり）」として自動記録</p>
+      </div>
+    </div>
+
+    <!-- GPS取得 -->
+    <div class="card">
+      <div class="card-title">📍 GPS位置情報</div>
+      <div id="gpsStatus" class="gps-info">取得中...</div>
+      <button class="btn btn-outline" onclick="getGPS()" style="margin-top:10px;font-size:13px;padding:8px">
+        📡 位置情報を再取得
+      </button>
+    </div>
+
+    <div class="draft-notice" id="draftNotice4"></div>
+    <div class="nav-btns">
+      <button class="btn btn-back" onclick="goToStep(3)">← 戻る</button>
+      <button class="btn btn-primary" onclick="goStep4to5()">次へ → 確認・送信</button>
+    </div>
+  </div>
+
+  <!-- ===== STEP 5: 確認・自己申告・送信 ===== -->
+  <div id="step5" class="step-content" style="display:none">
+
+    <div id="ngBanner" class="ng-banner">
+      ⛔ NG項目があります。管理者に連絡してから送信してください。
+    </div>
+
+    <!-- サマリー -->
+    <div class="card">
+      <div class="card-title">📋 入力内容の確認</div>
+      <div id="summary" style="font-size:13px;line-height:2"></div>
+    </div>
+
+    <!-- 自己申告サイン -->
+    <div class="sign-section">
+      <p>上記の内容はすべて正確であり、<br>乗務上支障となる事項はありません。<br>以上を確認し、自己申告します。</p>
+      <button class="sign-btn" id="signBtn" onclick="toggleSign()">
+        ✍️ 以上を確認し問題なし（タップでサイン）
+      </button>
+      <div class="sign-timestamp" id="signTimestamp"></div>
+    </div>
+
+    <button class="btn btn-success" id="submitBtn" onclick="submitRecord()" disabled>
+      📤 記録を送信する
+    </button>
+    <p class="hint" style="text-align:center;margin-top:6px">サイン後に送信できます</p>
+
+    <div class="nav-btns">
+      <button class="btn btn-back" onclick="goToStep(4)">← 戻る（修正）</button>
+    </div>
+  </div>
+
+  <!-- ===== 完了画面 ===== -->
+  <div id="completeScreen" class="complete-screen">
+    <div class="complete-icon">✅</div>
+    <div class="complete-title">送信完了</div>
+    <div class="complete-sub" id="completeMsg">記録を保存しました。</div>
+    <button class="btn btn-primary" onclick="resetForm()" style="max-width:300px;margin:0 auto;display:block">
+      🔄 新しい記録を入力
+    </button>
+  </div>
+
+</div><!-- /content -->
+
+<!-- 送信中オーバーレイ -->
+<div class="overlay" id="overlay">
+  <div class="overlay-box">
+    <div class="spinner"></div>
+    <div>送信中...</div>
+  </div>
+</div>
+
+<script>
+// =====================================================
+// 設定
+// =====================================================
+const GAS_URL = 'https://script.google.com/macros/s/AKfycby7O9ZD9qn0Awd27Vsj6BHsoqZkPbNqZ8pCFWWrjjHy8a0EhoZHCafaCyx50Id6bjny/exec';
+
+// ---- 乗務員マスタ（後で管理画面またはGASから動的取得も可） ----
+const STAFF_LIST = [
+  '髙田也人', '（他の乗務員1）', '（他の乗務員2）'
+];
+
+// ---- 車両マスタ（追加・変更はここだけ） ----
+const VEHICLE_LIST = [
+  '岐阜 500 あ 12-34',
+  '岐阜 500 い 56-78',
+];
+
+// ---- 確認者マスタ ----
+const CONFIRM_LIST = [
+  '髙田也人（管理者）',
+  '（副管理者名）',
+];
+
+// =====================================================
+// 車両点検項目の定義（★追加しやすい設計★）
+// カテゴリ: 'basic' | 'welfare' | 'infect'
+// afterOnly: true → 乗務後のみ表示
+// beforeOnly: true → 乗務前のみ表示
+// =====================================================
+const INSPECTION_ITEMS = [
+  // --- 基本点検 ---
+  { id: 'light',   label: 'ライト・方向指示器', note: 'ヘッドライト・ブレーキランプ確認', category: 'basic' },
+  { id: 'tire',    label: 'タイヤ',             note: '空気圧・摩耗・パンクの確認',       category: 'basic' },
+  { id: 'brake',   label: 'ブレーキ',           note: 'ブレーキの効き確認',              category: 'basic' },
+  { id: 'exterior',label: '車体外観',           note: '傷・破損・異常の確認',            category: 'basic' },
+  // --- 福祉機器 ---
+  { id: 'slope',   label: 'スロープ・リフト',   note: '昇降装置の動作確認',             category: 'welfare' },
+  { id: 'belt',    label: 'シートベルト・固定具', note: '車椅子固定ベルトの確認',       category: 'welfare' },
+  { id: 'cabin',   label: '車内清潔・シート',   note: '乗客スペースの清潔状態',         category: 'welfare' },
+  // --- 感染対策 ---
+  { id: 'sanitize',label: '手指消毒薬',         note: '補充量・設置場所確認',           category: 'infect' },
+  { id: 'mask',    label: 'マスク備品',         note: '予備マスクの在庫確認',           category: 'infect' },
+  { id: 'ventil',  label: '換気状態',           note: '車内換気・窓・エアコンフィルタ', category: 'infect' },
+];
+
+// =====================================================
+// 状態管理
+// =====================================================
+let currentStep = 1;
+let selectedTiming = '';
+let selectedFuel = '';
+let signedAt = null;
+let gpsData = { lat: null, lng: null, accuracy: null };
+let autosaveTimer = null;
+const inspState = {}; // { id: 'ok' | 'ng' | null }
+const radioState = { sick6h: null, sleep5h: null, headache: null };
+
+// IndexedDB (写真保存)
+let db = null;
+const IDB_NAME = 'alcoholCheckDB';
+const IDB_VERSION = 1;
+const IDB_STORE = 'photos';
+
+// =====================================================
+// 初期化
+// =====================================================
+document.addEventListener('DOMContentLoaded', () => {
+  initDB();
+  buildStaffDropdown();
+  buildVehicleDropdown();
+  buildConfirmDropdown();
+  buildInspectionLists();
+  restoreLastSelections();
+  getGPS();
+  restoreDraft();
+});
+
+// IndexedDB 初期化
+function initDB() {
+  const req = indexedDB.open(IDB_NAME, IDB_VERSION);
+  req.onupgradeneeded = e => {
+    e.target.result.createObjectStore(IDB_STORE, { keyPath: 'key' });
+  };
+  req.onsuccess = e => { db = e.target.result; };
+}
+
+// ドロップダウン構築
+function buildStaffDropdown() {
+  const sel = document.getElementById('staffName');
+  STAFF_LIST.forEach(name => {
+    const opt = document.createElement('option');
+    opt.value = name; opt.textContent = name;
+    sel.appendChild(opt);
+  });
+}
+function buildVehicleDropdown() {
+  const sel = document.getElementById('vehicleNo');
+  VEHICLE_LIST.forEach(v => {
+    const opt = document.createElement('option');
+    opt.value = v; opt.textContent = v;
+    sel.appendChild(opt);
+  });
+}
+function buildConfirmDropdown() {
+  const sel = document.getElementById('confirmPerson');
+  CONFIRM_LIST.forEach(v => {
+    const opt = document.createElement('option');
+    opt.value = v; opt.textContent = v;
+    sel.appendChild(opt);
+  });
+}
+
+// 点検リスト構築
+function buildInspectionLists() {
+  ['basic','welfare','infect'].forEach(cat => {
+    const list = document.getElementById(cat + 'InspList');
+    INSPECTION_ITEMS.filter(i => i.category === cat).forEach(item => {
+      inspState[item.id] = null;
+      const div = document.createElement('div');
+      div.className = 'inspection-item';
+      div.id = 'insp-row-' + item.id;
+      div.innerHTML = `
+        <div class="inspection-label">
+          ${item.label}
+          <small>${item.note}</small>
+        </div>
+        <div class="inspection-btns">
+          <button class="insp-btn ok" id="insp-ok-${item.id}" onclick="setInsp('${item.id}','ok')">OK</button>
+          <button class="insp-btn ng" id="insp-ng-${item.id}" onclick="setInsp('${item.id}','ng')">NG</button>
+        </div>`;
+      list.appendChild(div);
+    });
+  });
+}
+
+// localStorage から前回選択を復元
+function restoreLastSelections() {
+  const lastStaff = localStorage.getItem('lastStaff');
+  const lastVehicle = localStorage.getItem('lastVehicle');
+  if (lastStaff) document.getElementById('staffName').value = lastStaff;
+  if (lastVehicle) document.getElementById('vehicleNo').value = lastVehicle;
+}
+
+// =====================================================
+// ステップ遷移
+// =====================================================
+function goToStep(n) {
+  if (n < 1 || n > 5) return;
+  document.getElementById('step' + currentStep).style.display = 'none';
+  document.getElementById('step' + n).style.display = 'block';
+  currentStep = n;
+  updateStepper();
+  if (n === 5) buildSummary();
+  window.scrollTo(0, 0);
+}
+
+function updateStepper() {
+  document.querySelectorAll('.step-item').forEach(el => {
+    const s = parseInt(el.dataset.step);
+    el.classList.remove('active', 'done');
+    if (s === currentStep) el.classList.add('active');
+    else if (s < currentStep) el.classList.add('done');
+  });
+}
+
+function goStep1to2() {
+  if (!validateStep1()) return;
+  saveLastSelections();
+  // 乗務後は健康チェック・車両点検のSTEPを簡易表示
+  const isAfter = selectedTiming === '乗務後';
+  document.getElementById('healthSkipNote').style.display = isAfter ? 'block' : 'none';
+  document.getElementById('healthCheck').style.display = isAfter ? 'none' : 'block';
+  document.getElementById('inspSkipNote').style.display = isAfter ? 'block' : 'none';
+  goToStep(2);
+}
+function goStep2to3() {
+  if (selectedTiming === '乗務前' && !validateStep2()) return;
+  goToStep(3);
+}
+function goStep3to4() {
+  if (!validateStep3()) return;
+  goToStep(4);
+}
+function goStep4to5() {
+  if (!validateStep4()) return;
+  goToStep(5);
+}
+
+// =====================================================
+// バリデーション
+// =====================================================
+function validateStep1() {
+  if (!document.getElementById('staffName').value) { alert('乗務員名を選択してください'); return false; }
+  if (!document.getElementById('vehicleNo').value) { alert('車両番号を選択してください'); return false; }
+  if (!selectedTiming) { alert('乗務タイミングを選択してください'); return false; }
+  if (!document.getElementById('confirmPerson').value) { alert('確認者を選択してください'); return false; }
+  return true;
+}
+function validateStep2() {
+  if (!document.getElementById('temperature').value) { alert('体温を入力してください'); return false; }
+  if (!radioState.sick6h) { alert('体調不良の有無を選択してください'); return false; }
+  if (!radioState.sleep5h) { alert('睡眠の確認を選択してください'); return false; }
+  if (!radioState.headache) { alert('頭痛等の有無を選択してください'); return false; }
+  return true;
+}
+function validateStep3() {
+  // 乗務前は全項目必須、乗務後は任意
+  if (selectedTiming === '乗務前') {
+    const allOk = INSPECTION_ITEMS.every(item => inspState[item.id] !== null);
+    if (!allOk) { alert('全ての点検項目を確認してください'); return false; }
+    if (!selectedFuel) { alert('燃料残量を選択してください'); return false; }
+  }
+  return true;
+}
+function validateStep4() {
+  const val = document.getElementById('alcValue').value;
+  if (val === '' || val === null) { alert('アルコール測定値を入力してください'); return false; }
+  const imgFile = document.getElementById('alcImg').files[0];
+  if (!imgFile) { alert('検知器の画像を撮影してください'); return false; }
+  return true;
+}
+
+// =====================================================
+// 操作イベント
+// =====================================================
+function selectTiming(val) {
+  selectedTiming = val;
+  document.getElementById('timing-before').classList.toggle('selected', val === '乗務前');
+  document.getElementById('timing-after').classList.toggle('selected', val === '乗務後');
+  scheduleAutosave();
+}
+
+function selectFuel(val) {
+  selectedFuel = val;
+  ['満タン','半分以上','要給油'].forEach(f => {
+    const id = 'fuel-' + (f === '満タン' ? 'full' : f === '半分以上' ? 'half' : 'low');
+    document.getElementById(id).classList.toggle('selected', f === val);
+  });
+  scheduleAutosave();
+}
+
+function selectRadio(key, val) {
+  radioState[key] = val;
+  const isNg = (key === 'sick6h' && val === 'あり') ||
+               (key === 'sleep5h' && val === 'いいえ') ||
+               (key === 'headache' && val === 'あり');
+  if (key === 'sick6h') {
+    document.getElementById('sick6h-no').className = 'radio-btn' + (val === 'なし' ? ' selected' : '');
+    document.getElementById('sick6h-yes').className = 'radio-btn' + (val === 'あり' ? ' ng-selected' : '');
+  }
+  if (key === 'sleep5h') {
+    document.getElementById('sleep5h-yes').className = 'radio-btn' + (val === 'はい' ? ' selected' : '');
+    document.getElementById('sleep5h-no').className = 'radio-btn' + (val === 'いいえ' ? ' ng-selected' : '');
+  }
+  if (key === 'headache') {
+    document.getElementById('headache-no').className = 'radio-btn' + (val === 'なし' ? ' selected' : '');
+    document.getElementById('headache-yes').className = 'radio-btn' + (val === 'あり' ? ' ng-selected' : '');
+  }
+  scheduleAutosave();
+}
+
+function setInsp(id, result) {
+  inspState[id] = result;
+  document.getElementById('insp-ok-' + id).classList.toggle('selected', result === 'ok');
+  document.getElementById('insp-ng-' + id).classList.toggle('selected', result === 'ng');
+  scheduleAutosave();
+}
+
+function onStaffChange() {
+  localStorage.setItem('lastStaff', document.getElementById('staffName').value);
+}
+function onVehicleChange() {
+  localStorage.setItem('lastVehicle', document.getElementById('vehicleNo').value);
+}
+function saveLastSelections() {
+  localStorage.setItem('lastStaff', document.getElementById('staffName').value);
+  localStorage.setItem('lastVehicle', document.getElementById('vehicleNo').value);
+}
+
+// 体温 警告
+function onTempInput() {
+  const val = parseFloat(document.getElementById('temperature').value);
+  document.getElementById('tempAlert').style.display = (val >= 37.5) ? 'block' : 'none';
+}
+
+// アルコール値 → 結果バッジ
+function onAlcInput() {
+  const val = parseFloat(document.getElementById('alcValue').value);
+  const badge = document.getElementById('alcResultBadge');
+  if (isNaN(val)) { badge.innerHTML = ''; return; }
+  if (val >= 0.15) {
+    badge.innerHTML = '<span class="alc-result-badge alc-ng">⛔ NG（0.15mg/L以上）</span>';
+  } else if (val >= 0.001) {
+    badge.innerHTML = '<span class="alc-result-badge alc-ng">⚠️ 要確認（微量検出）</span>';
+  } else {
+    badge.innerHTML = '<span class="alc-result-badge alc-ok">✅ 異常なし</span>';
+  }
+}
+
+// =====================================================
+// 画像プレビュー
+// =====================================================
+function previewImage(input, previewId, areaId) {
+  const preview = document.getElementById(previewId);
+  const area = document.getElementById(areaId);
+  if (input.files && input.files[0]) {
+    const reader = new FileReader();
+    reader.onload = e => {
+      preview.src = e.target.result;
+      preview.classList.add('show');
+      if (area) area.classList.add('has-img');
+      savePhotoToDB(previewId, e.target.result);
+    };
+    reader.readAsDataURL(input.files[0]);
+  }
+}
+
+// =====================================================
+// GPS
+// =====================================================
+function getGPS() {
+  const el = document.getElementById('gpsStatus');
+  if (!navigator.geolocation) {
+    el.textContent = 'このブラウザはGPSに対応していません';
+    el.className = 'gps-info error';
+    return;
+  }
+  el.textContent = '📡 位置情報取得中...';
+  el.className = 'gps-info';
+  navigator.geolocation.getCurrentPosition(
+    pos => {
+      gpsData = { lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: Math.round(pos.coords.accuracy) };
+      el.innerHTML = `📍 取得完了<br>緯度: ${gpsData.lat.toFixed(5)} / 経度: ${gpsData.lng.toFixed(5)}<br>精度: ±${gpsData.accuracy}m`;
+      el.className = 'gps-info ok';
+    },
+    err => {
+      el.textContent = `GPS取得失敗: ${err.message}`;
+      el.className = 'gps-info error';
+    },
+    { timeout: 10000, enableHighAccuracy: true }
+  );
+}
+
+// =====================================================
+// 自己申告サイン
+// =====================================================
+function toggleSign() {
+  const btn = document.getElementById('signBtn');
+  const ts = document.getElementById('signTimestamp');
+  const submitBtn = document.getElementById('submitBtn');
+  if (signedAt) return; // 一度サインしたら解除不可
+  signedAt = new Date();
+  btn.textContent = '✅ 自己申告済み';
+  btn.classList.add('signed');
+  ts.textContent = `${formatDatetime(signedAt)} にサイン完了`;
+  submitBtn.disabled = false;
+}
+
+// =====================================================
+// サマリー構築 & NG判定
+// =====================================================
+function buildSummary() {
+  const staff = document.getElementById('staffName').value;
+  const vehicle = document.getElementById('vehicleNo').value;
+  const confirm = document.getElementById('confirmPerson').value;
+  const temp = document.getElementById('temperature').value;
+  const alcVal = document.getElementById('alcValue').value;
+
+  // NG判定
+  const ngItems = [];
+  const alcFloat = parseFloat(alcVal);
+  if (alcFloat >= 0.15) ngItems.push('アルコール検出（0.15mg/L以上）');
+  if (radioState.sick6h === 'あり') ngItems.push('乗務前6h以内の体調不良');
+  if (radioState.sleep5h === 'いいえ') ngItems.push('睡眠5時間未満');
+  if (radioState.headache === 'あり') ngItems.push('頭痛・めまい等あり');
+  if (parseFloat(temp) >= 37.5) ngItems.push(`体温 ${temp}℃（37.5℃以上）`);
+  INSPECTION_ITEMS.forEach(item => {
+    if (inspState[item.id] === 'ng') ngItems.push(`点検NG: ${item.label}`);
+  });
+
+  const ngBanner = document.getElementById('ngBanner');
+  if (ngItems.length > 0) {
+    ngBanner.innerHTML = `⛔ NG項目があります。管理者に連絡してから送信してください。<br><small>${ngItems.join(' / ')}</small>`;
+    ngBanner.classList.add('show');
+  } else {
+    ngBanner.classList.remove('show');
+  }
+
+  // サマリー表示
+  let html = '';
+  html += `<b>乗務員:</b> ${staff}<br>`;
+  html += `<b>車両番号:</b> ${vehicle}<br>`;
+  html += `<b>タイミング:</b> ${selectedTiming}<br>`;
+  html += `<b>確認者:</b> ${confirm}<br>`;
+  if (selectedTiming === '乗務前' && temp) {
+    html += `<b>体温:</b> ${temp}℃　`;
+    html += `体調不良6h: ${radioState.sick6h || '—'}　`;
+    html += `睡眠5h: ${radioState.sleep5h || '—'}　`;
+    html += `頭痛等: ${radioState.headache || '—'}<br>`;
+  }
+  html += `<b>燃料:</b> ${selectedFuel || '—'}<br>`;
+  html += `<b>アルコール値:</b> ${alcVal ? alcVal + ' mg/L' : '—'}<br>`;
+  if (ngItems.length > 0) {
+    html += `<b style="color:var(--danger)">⛔ NG項目:</b> ${ngItems.join(', ')}<br>`;
+  } else {
+    html += `<b style="color:var(--success)">✅ 全項目異常なし</b><br>`;
+  }
+
+  document.getElementById('summary').innerHTML = html;
+}
+
+// =====================================================
+// 送信
+// =====================================================
+async function submitRecord() {
+  if (!signedAt) { alert('自己申告サインが必要です'); return; }
+
+  document.getElementById('overlay').classList.add('show');
+
+  try {
+    // 画像をBase64で取得
+    const alcImgB64 = await fileToBase64(document.getElementById('alcImg').files[0]);
+    const tempImgFile = document.getElementById('tempImg').files[0];
+    const tempImgB64 = tempImgFile ? await fileToBase64(tempImgFile) : '';
+    const inspImgFile = document.getElementById('inspImg').files[0];
+    const inspImgB64 = inspImgFile ? await fileToBase64(inspImgFile) : '';
+
+    // 点検結果をJSON化
+    const inspResult = {};
+    INSPECTION_ITEMS.forEach(item => { inspResult[item.id] = inspState[item.id] || '未確認'; });
+
+    const payload = {
+      action: 'addRecord',
+      staffName: document.getElementById('staffName').value,
+      vehicleNo: document.getElementById('vehicleNo').value,
+      timing: selectedTiming,
+      confirmPerson: document.getElementById('confirmPerson').value,
+      // 健康
+      temperature: document.getElementById('temperature').value || '',
+      sick6h: radioState.sick6h || '',
+      sleep5h: radioState.sleep5h || '',
+      headache: radioState.headache || '',
+      tempImageBase64: tempImgB64,
+      // 車両点検
+      inspResult: JSON.stringify(inspResult),
+      fuel: selectedFuel || '',
+      inspImageBase64: inspImgB64,
+      inspRemarks: document.getElementById('inspRemarks').value || '',
+      // アルコール
+      alcValue: document.getElementById('alcValue').value,
+      alcImageBase64: alcImgB64,
+      confirmMethod: alcImgB64 ? '検知器使用（画像あり）' : '検知器使用',
+      // GPS（POST送信 → URLに乗せない：セキュリティ基準 中-1）
+      gpsLat: gpsData.lat || '',
+      gpsLng: gpsData.lng || '',
+      gpsAccuracy: gpsData.accuracy || '',
+      // 自己申告
+      selfSignAt: formatDatetime(signedAt),
+      clientDatetime: formatDatetime(new Date()),
+    };
+
+    const res = await fetch(GAS_URL, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+
+    document.getElementById('overlay').classList.remove('show');
+
+    if (data.status === 'ok') {
+      clearDraft();
+      showComplete(data.recordId, data.ngAlert);
+    } else {
+      alert('送信エラー: ' + (data.message || '不明なエラー'));
+    }
+  } catch (err) {
+    document.getElementById('overlay').classList.remove('show');
+    alert('通信エラー: ' + err.message);
+  }
+}
+
+function showComplete(recordId, ngAlert) {
+  document.querySelectorAll('.step-content').forEach(el => el.style.display = 'none');
+  const cs = document.getElementById('completeScreen');
+  cs.classList.add('show');
+  let msg = `記録ID: ${recordId || '—'}`;
+  if (ngAlert) msg += '<br><span style="color:var(--danger)">⚠️ NG項目があります。管理者にメールで通知しました。</span>';
+  document.getElementById('completeMsg').innerHTML = msg;
+  document.getElementById('stepper').style.display = 'none';
+}
+
+function resetForm() {
+  location.reload();
+}
+
+// =====================================================
+// 自動下書き保存（テキスト → localStorage / 写真 → IndexedDB）
+// =====================================================
+function scheduleAutosave() {
+  clearTimeout(autosaveTimer);
+  autosaveTimer = setTimeout(saveDraft, 2000);
+}
+
+function saveDraft() {
+  try {
+    const draft = {
+      staffName: document.getElementById('staffName').value,
+      vehicleNo: document.getElementById('vehicleNo').value,
+      timing: selectedTiming,
+      confirmPerson: document.getElementById('confirmPerson').value,
+      temperature: document.getElementById('temperature').value,
+      radioState: { ...radioState },
+      inspState: { ...inspState },
+      fuel: selectedFuel,
+      alcValue: document.getElementById('alcValue').value,
+      inspRemarks: document.getElementById('inspRemarks').value,
+      savedAt: new Date().toISOString(),
+    };
+    localStorage.setItem('alcoholCheckDraft', JSON.stringify(draft));
+    showDraftNotice('💾 下書き保存しました');
+  } catch(e) {}
+}
+
+function restoreDraft() {
+  try {
+    const raw = localStorage.getItem('alcoholCheckDraft');
+    if (!raw) return;
+    const draft = JSON.parse(raw);
+    // セッションが古すぎる場合は無視（24h以上）
+    const savedAt = new Date(draft.savedAt);
+    if ((Date.now() - savedAt) > 24 * 3600 * 1000) { clearDraft(); return; }
+
+    if (draft.staffName) document.getElementById('staffName').value = draft.staffName;
+    if (draft.vehicleNo) document.getElementById('vehicleNo').value = draft.vehicleNo;
+    if (draft.timing) selectTiming(draft.timing);
+    if (draft.confirmPerson) document.getElementById('confirmPerson').value = draft.confirmPerson;
+    if (draft.temperature) document.getElementById('temperature').value = draft.temperature;
+    if (draft.radioState) {
+      Object.entries(draft.radioState).forEach(([k,v]) => { if (v) selectRadio(k, v); });
+    }
+    if (draft.inspState) {
+      Object.entries(draft.inspState).forEach(([k,v]) => { if (v) setInsp(k, v); });
+    }
+    if (draft.fuel) selectFuel(draft.fuel);
+    if (draft.alcValue) document.getElementById('alcValue').value = draft.alcValue;
+    if (draft.inspRemarks) document.getElementById('inspRemarks').value = draft.inspRemarks;
+
+    showDraftNotice('📂 下書きを復元しました（' + savedAt.toLocaleString('ja-JP') + '）');
+  } catch(e) {}
+}
+
+function clearDraft() {
+  localStorage.removeItem('alcoholCheckDraft');
+}
+
+function showDraftNotice(msg) {
+  ['draftNotice1','draftNotice2','draftNotice3','draftNotice4'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = msg;
+  });
+}
+
+// IndexedDB 写真保存
+function savePhotoToDB(key, base64) {
+  if (!db) return;
+  const tx = db.transaction(IDB_STORE, 'readwrite');
+  tx.objectStore(IDB_STORE).put({ key, data: base64 });
+}
+
+// =====================================================
+// ユーティリティ
+// =====================================================
+function fileToBase64(file) {
+  if (!file) return Promise.resolve('');
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = e => resolve(e.target.result);
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
+function formatDatetime(d) {
+  return d.getFullYear() + '/' +
+    String(d.getMonth()+1).padStart(2,'0') + '/' +
+    String(d.getDate()).padStart(2,'0') + ' ' +
+    String(d.getHours()).padStart(2,'0') + ':' +
+    String(d.getMinutes()).padStart(2,'0') + ':' +
+    String(d.getSeconds()).padStart(2,'0');
+}
+</script>
+</body>
+</html>
