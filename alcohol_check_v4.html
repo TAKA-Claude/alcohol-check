@@ -28,6 +28,13 @@
   .app-header .logo { font-size: 20px; }
   .app-header h1 { font-size: 16px; font-weight: 700; line-height: 1.2; }
   .app-header .sub { font-size: 11px; opacity: .75; }
+  .ss-badge { display: inline-flex; align-items: center; gap: 4px;
+              margin-left: auto; padding: 4px 9px;
+              background: rgba(255,255,255,.15); border: 1px solid rgba(255,255,255,.3);
+              border-radius: 20px; font-size: 11px; color: #fff; white-space: nowrap; }
+  .ss-dot { width: 7px; height: 7px; border-radius: 50%; background: #4ade80;
+            box-shadow: 0 0 6px #4ade80; animation: pulse 2s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.4} }
 
   /* ステッパー */
   .stepper { display: flex; background: var(--primary-dark); padding: 10px 16px; gap: 4px; overflow-x: auto; }
@@ -151,6 +158,10 @@
   <div>
     <h1>アルコールチェック記録</h1>
     <div class="sub">株式会社ともなり</div>
+  </div>
+  <div class="ss-badge">
+    <div class="ss-dot"></div>
+    スプシ連携中
   </div>
 </div>
 
