@@ -57,7 +57,7 @@
   label { display: block; font-size: 12px; font-weight: 600; color: var(--muted);
           margin-bottom: 5px; letter-spacing: .03em; }
   label .req { color: var(--ng); margin-left: 2px; }
-  select, input[type=text], input[type=number], textarea {
+  select, input[type=text], input[type=number], input[type=password], textarea {
     width: 100%; padding: 11px 13px; border: 1.5px solid var(--border);
     border-radius: 8px; font-size: 15px; color: var(--text);
     background: #fff; appearance: none; transition: border .2s; }
@@ -212,7 +212,7 @@
       <button class="btn btn-primary" id="loginBtn" onclick="doLogin()">ログイン</button>
       <p style="font-size:12px;color:var(--muted);margin-top:12px;line-height:1.6">
         PINを5回続けて間違えるとロックされ、管理者に通知されます。<br>
-        PINを忘れたときは、管理者に連絡してください。
+        PINを忘れたときは、管理者に連絡してください（管理者が仮PINを発行します）。
       </p>
       <div style="text-align:center;margin-top:8px"><button class="link-btn" onclick="openAdmin()">🔧 管理者メニュー</button></div>
     </div>
@@ -333,7 +333,34 @@
         <button class="btn btn-primary" onclick="nextStep('step0')">次へ →</button>
       </div>
     </div>
-    <div style="text-align:center"><button class="link-btn" onclick="openAdmin()">🔧 管理者メニュー</button></div>
+    <div style="text-align:center"><button class="link-btn" onclick="openChangePin(false)">🔑 PINを変更</button>　<button class="link-btn" onclick="openAdmin()">🔧 管理者メニュー</button></div>
+  </div>
+
+  <!-- PIN変更 -->
+  <div class="step-content" id="stepChangePin">
+    <div class="card">
+      <div class="card-title">🔑 PINの変更</div>
+      <p id="cpNote" style="font-size:13px;color:var(--muted);margin-bottom:12px;line-height:1.6"></p>
+      <div class="form-row">
+        <label id="cpOldLabel">今のPIN（4桁）<span class="req">*</span></label>
+        <input type="password" id="cpOld" inputmode="numeric" maxlength="4" autocomplete="current-password" placeholder="●●●●">
+      </div>
+      <div class="form-row">
+        <label>新しいPIN（4桁）<span class="req">*</span></label>
+        <input type="password" id="cpNew" inputmode="numeric" maxlength="4" autocomplete="new-password" placeholder="●●●●">
+      </div>
+      <div class="form-row">
+        <label>新しいPIN（もう一度）<span class="req">*</span></label>
+        <input type="password" id="cpNew2" inputmode="numeric" maxlength="4" autocomplete="new-password" placeholder="●●●●"
+               onkeydown="if(event.key==='Enter')doChangePin()">
+      </div>
+      <p style="font-size:12px;color:var(--muted);margin-bottom:8px">※0000・1234のような、推測されやすいPINは使えません。</p>
+      <div class="msg-err" id="cpMsg"></div>
+      <div class="btn-nav">
+        <button class="btn btn-back" id="cpBack" onclick="showStep('step0')">← 戻る</button>
+        <button class="btn btn-primary" id="cpBtn" onclick="doChangePin()">変更する</button>
+      </div>
+    </div>
   </div>
 
   <!-- STEP 1: アルコール検知 -->
@@ -734,6 +761,7 @@ function restoreLastSelections() {
 // =====================================================
 let authToken = sessionStorage.getItem('authToken') || '';
 let adminOn = false;
+let adminToken = '';      // 管理者PINで発行された専用トークン（乗務員ログインとは別）
 
 function esc(v) {
   return String(v == null ? '' : v).replace(/[&<>"']/g, c =>
@@ -741,15 +769,20 @@ function esc(v) {
 }
 
 async function api(action, extra) {
-  const body = new URLSearchParams(Object.assign({ action: action, token: authToken }, extra || {}));
+  const tk = action === 'adminLogin' ? '' : (action.indexOf('admin') === 0 ? adminToken : authToken);
+  const body = new URLSearchParams(Object.assign({ action: action, token: tk }, extra || {}));
   const res  = await fetch(GAS_URL, { method: 'POST', body: body });
   const json = await res.json();
   if (json.status === 'auth') {
     toLogin('ログインの有効時間が切れました。もう一度ログインしてください');
     throw new Error('auth');
   }
+  if (json.status === 'mustchange') {
+    openChangePin(true);
+    throw new Error('mustchange');
+  }
   if (json.status === 'adminauth') {
-    adminOn = false;
+    adminOn = false; adminToken = '';
     document.getElementById('adminPin').value = '';
     showStep('stepAdminLogin');
     throw new Error('adminauth');
@@ -760,7 +793,7 @@ async function api(action, extra) {
 function setLoginMsg(t) { document.getElementById('loginMsg').textContent = t || ''; }
 
 function toLogin(msg) {
-  authToken = ''; adminOn = false;
+  authToken = ''; adminOn = false; adminToken = '';
   sessionStorage.removeItem('authToken');
   document.getElementById('userBox').style.display = 'none';
   const sel = document.getElementById('staffName');
@@ -770,7 +803,7 @@ function toLogin(msg) {
   showStep('stepLogin');
 }
 
-function afterLogin(name) {
+function afterLogin(name, mustChange) {
   const sel = document.getElementById('staffName');
   sel.innerHTML = '';
   const o = document.createElement('option');
@@ -781,6 +814,7 @@ function afterLogin(name) {
   document.getElementById('userBox').style.display = 'block';
   document.getElementById('signName').value = name;
   setLoginMsg('');
+  if (mustChange) { openChangePin(true); return; }      // 仮PIN：自分のPINを設定するまで先に進めない
   loadMaster();
   showStep('step0');
 }
@@ -803,7 +837,7 @@ async function doLogin() {
       sessionStorage.setItem('authName', json.name);
       localStorage.setItem('lastEmp', empNo);
       document.getElementById('loginPin').value = '';
-      afterLogin(json.name);
+      afterLogin(json.name, json.mustChange);
     } else {
       document.getElementById('loginPin').value = '';
       setLoginMsg(json.message || 'ログインできませんでした');
@@ -812,6 +846,40 @@ async function doLogin() {
     setLoginMsg('通信できませんでした。電波の良い場所で、もう一度お試しください');
   }
   btn.disabled = false; btn.textContent = 'ログイン';
+}
+
+let cpForced = false;
+function openChangePin(forced) {
+  cpForced = !!forced;
+  ['cpOld','cpNew','cpNew2'].forEach(id => document.getElementById(id).value = '');
+  document.getElementById('cpMsg').textContent = '';
+  document.getElementById('cpBack').style.display = cpForced ? 'none' : '';
+  document.getElementById('cpOldLabel').innerHTML = (cpForced ? '仮PIN（管理者から伝えられた4桁）' : '今のPIN（4桁）') + '<span class="req">*</span>';
+  document.getElementById('cpNote').textContent = cpForced
+    ? '管理者が発行した【仮PIN】でログインしました。ご自分のPINを設定してください。設定が終わるまで、記録の入力には進めません。'
+    : 'ご自分のPINを変更できます。PINは他の人に教えないでください。';
+  showStep('stepChangePin');
+}
+async function doChangePin() {
+  const o = document.getElementById('cpOld').value.trim(), n = document.getElementById('cpNew').value.trim(), n2 = document.getElementById('cpNew2').value.trim();
+  const m = document.getElementById('cpMsg');
+  if (!/^\d{4}$/.test(o) || !/^\d{4}$/.test(n) || !/^\d{4}$/.test(n2)) { m.textContent = 'PINは4桁の数字で入力してください'; return; }
+  if (n !== n2) { m.textContent = '新しいPINが、2回で一致しません'; return; }
+  const btn = document.getElementById('cpBtn'); btn.disabled = true; btn.textContent = '変更中...'; m.textContent = '';
+  try {
+    const j = await api('changePin', { oldPin: o, newPin: n });
+    if (j.status === 'ok') {
+      ['cpOld','cpNew','cpNew2'].forEach(id => document.getElementById(id).value = '');
+      m.style.color = 'var(--ok, #1a9a5a)'; m.textContent = '✅ PINを変更しました';
+      const name = sessionStorage.getItem('authName') || '';
+      setTimeout(() => { m.style.color = ''; m.textContent = ''; if (cpForced) afterLogin(name, false); else showStep('step0'); }, 1200);
+    } else {
+      ['cpOld','cpNew','cpNew2'].forEach(id => document.getElementById(id).value = '');
+      m.textContent = j.message || '変更できませんでした';
+      if (j.status === 'locked') { setTimeout(() => toLogin(j.message || 'ロックされています。管理者に連絡してください'), 1500); }
+    }
+  } catch (e) { if (e.message !== 'auth' && e.message !== 'mustchange') m.textContent = '通信できませんでした'; }
+  btn.disabled = false; btn.textContent = '変更する';
 }
 
 async function doLogout() {
@@ -875,12 +943,17 @@ async function loadMaster() {
 function adminMsg(t) { document.getElementById('adminMsg').textContent = t || ''; }
 
 function openAdmin() {
-  if (adminOn) { showStep('stepAdmin'); adminTab('rec'); return; }
+  if (adminOn && adminToken) { showStep('stepAdmin'); adminTab('rec'); return; }
   document.getElementById('adminPin').value = '';
   document.getElementById('adminLoginMsg').textContent = '';
   showStep('stepAdminLogin');
 }
-function exitAdmin() { adminOn = false; document.getElementById('adminPinShow').innerHTML = ''; showStep(authToken ? 'step0' : 'stepLogin'); }
+function exitAdmin() {
+  if (adminToken) { try { fetch(GAS_URL, { method: 'POST', body: new URLSearchParams({ action: 'logout', token: adminToken }) }); } catch (e) {} }
+  adminOn = false; adminToken = '';
+  document.getElementById('adminPinShow').innerHTML = '';
+  showStep(authToken ? 'step0' : 'stepLogin');
+}
 
 async function doAdminLogin() {
   const pin = document.getElementById('adminPin').value.trim();
@@ -889,7 +962,7 @@ async function doAdminLogin() {
   try {
     const json = await api('adminLogin', { adminPin: pin });
     document.getElementById('adminPin').value = '';
-    if (json.status === 'ok') { adminOn = true; m.textContent = ''; showStep('stepAdmin'); adminTab('rec'); }
+    if (json.status === 'ok') { adminOn = true; adminToken = json.token || ''; m.textContent = ''; showStep('stepAdmin'); adminTab('rec'); }
     else m.textContent = json.message || '確認できませんでした';
   } catch (e) { if (e.message !== 'auth') m.textContent = '通信できませんでした'; }
 }
@@ -924,11 +997,11 @@ async function adminTab(t) {
       const j = await api('adminListStaff');
       adminMsg(j.status === 'ok' ? '' : (j.message || 'エラー'));
       document.getElementById('adminStaff').innerHTML =
-        '<p style="font-size:12px;color:var(--muted);margin-bottom:8px">社員の追加・削除は、スプレッドシートの「社員」タブで行います。PINはここで発行します。</p>' +
+        '<p style="font-size:12px;color:var(--muted);margin-bottom:8px">社員の追加・削除は、スプレッドシートの「社員」タブで行います。PINを忘れた人・ロックされた人は、ここで「強制解除」してください（管理者にも本人のPINは見えません）。</p>' +
         (j.staff || []).map(x => `<div class="rec-card">
           <div class="h">${esc(x.name)}　<span class="m">社員番号 ${esc(x.emp)}</span></div>
-          <div class="m">${x.locked ? '🔒 ロック中' : (x.pinSet ? '✅ PIN設定済み' : '⚪ PIN未設定')}${x.last ? '　最終ログイン ' + esc(x.last) : ''}</div>
-          <button class="mini-btn" onclick="adminReset('${esc(x.emp)}')">🔑 PINを発行（再発行）</button>
+          <div class="m">${x.locked ? '🔒 ロック中' : (x.temp ? '🔁 仮PIN（本人の設定待ち）' : (x.pinSet ? '✅ PIN設定済み' : '⚪ PIN未設定'))}${x.last ? '　最終ログイン ' + esc(x.last) : ''}</div>
+          <button class="mini-btn" onclick="adminReset('${esc(x.emp)}')">🔑 PINを強制解除（仮PINを発行）</button>
           ${x.locked ? `<button class="mini-btn" onclick="adminDoUnlock('${esc(x.emp)}')">🔓 ロック解除</button>` : ''}
         </div>`).join('');
     }
@@ -936,13 +1009,14 @@ async function adminTab(t) {
 }
 
 async function adminReset(emp) {
-  if (!confirm('社員番号 ' + emp + ' の新しいPINを発行します。\n（以前のPINは使えなくなります）\nよろしいですか？')) return;
+  if (!confirm('社員番号 ' + emp + ' のPINを強制解除します。\n・仮PINを発行します（以前のPINは使えなくなります）\n・ロックと失敗回数も解除します\n・本人は、仮PINでログインしたあと、自分のPINを設定します\nよろしいですか？')) return;
   try {
     const j = await api('adminResetPin', { empNo: emp });
     if (j.status === 'ok') {
       document.getElementById('adminPinShow').innerHTML =
         `<div class="pin-show">${esc(j.pin)}</div>
-         <p style="font-size:13px"><b>${esc(j.name)}</b> さんの新しいPINです。本人に伝えてください。<br>
+         <p style="font-size:13px"><b>${esc(j.name)}</b> さんの【仮PIN】です。本人に伝えてください。<br>
+         本人は、このPINでログインしたあと、自分のPINを設定します。<br>
          ※この画面を閉じると、再表示できません。</p>`;
       adminMsg('');
       adminTabKeep();
@@ -1337,6 +1411,7 @@ async function submitForm() {
       toLogin('ログインの有効時間が切れました。ログインし直すと、入力した内容はそのまま送信できます');
       return;
     }
+    if (json.status === 'mustchange') { openChangePin(true); return; }
 
     if (json.status === 'ok') {
       // localStorage保存
