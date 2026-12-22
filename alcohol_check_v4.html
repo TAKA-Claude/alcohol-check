@@ -199,8 +199,8 @@
     <div class="card">
       <div class="card-title">🔐 ログイン</div>
       <div class="form-row">
-        <label>社員番号<span class="req">*</span></label>
-        <input type="text" id="loginEmp" inputmode="numeric" autocomplete="username" placeholder="例：1">
+        <label>社員番号（3桁）<span class="req">*</span></label>
+        <input type="text" id="loginEmp" inputmode="numeric" maxlength="3" autocomplete="username" placeholder="例：001">
       </div>
       <div class="form-row">
         <label>PIN（4桁）<span class="req">*</span></label>
@@ -214,6 +214,7 @@
         PINを5回続けて間違えるとロックされ、管理者に通知されます。<br>
         PINを忘れたときは、管理者に連絡してください。
       </p>
+      <div style="text-align:center;margin-top:8px"><button class="link-btn" onclick="openAdmin()">🔧 管理者メニュー</button></div>
     </div>
   </div>
 
@@ -228,7 +229,7 @@
       </div>
       <div class="msg-err" id="adminLoginMsg"></div>
       <div class="btn-nav">
-        <button class="btn btn-back" onclick="showStep('step0')">← 戻る</button>
+        <button class="btn btn-back" onclick="showStep(authToken ? 'step0' : 'stepLogin')">← 戻る</button>
         <button class="btn btn-primary" onclick="doAdminLogin()">確認</button>
       </div>
     </div>
@@ -255,6 +256,7 @@
             <option value="odoEnd">降車時ODO</option>
             <option value="vehicleNo">車両番号</option>
             <option value="confirmedBy">確認者</option>
+            <option value="opDate">運行日（例：2027-01-09）</option>
           </select>
         </div>
         <div class="form-row">
@@ -784,10 +786,10 @@ function afterLogin(name) {
 }
 
 async function doLogin() {
-  const empNo = document.getElementById('loginEmp').value.trim();
+  const empNo = document.getElementById('loginEmp').value.trim().padStart(3, '0');   // 1 → 001
   const pin   = document.getElementById('loginPin').value.trim();
-  if (!/^\d{1,10}$/.test(empNo) || !/^\d{4}$/.test(pin)) {
-    setLoginMsg('社員番号と、4桁のPINを入力してください'); return;
+  if (!/^\d{3}$/.test(empNo) || !/^\d{4}$/.test(pin)) {
+    setLoginMsg('社員番号（3桁・例：001）と、4桁のPINを入力してください'); return;
   }
   const btn = document.getElementById('loginBtn');
   btn.disabled = true; btn.textContent = '確認中...'; setLoginMsg('');
@@ -878,7 +880,7 @@ function openAdmin() {
   document.getElementById('adminLoginMsg').textContent = '';
   showStep('stepAdminLogin');
 }
-function exitAdmin() { adminOn = false; document.getElementById('adminPinShow').innerHTML = ''; showStep('step0'); }
+function exitAdmin() { adminOn = false; document.getElementById('adminPinShow').innerHTML = ''; showStep(authToken ? 'step0' : 'stepLogin'); }
 
 async function doAdminLogin() {
   const pin = document.getElementById('adminPin').value.trim();
@@ -911,7 +913,7 @@ async function adminTab(t) {
           ? `ODO ${esc(r.odoStart)}→${esc(r.odoEnd)}　走行 ${esc(r.dist)}km` : '';
         return `<div class="rec-card">
           <div class="h">${esc(r.dt)}　${esc(r.name)}　${esc(r.timing)}</div>
-          <div class="m">${esc(r.vehicle)}／確認者：${esc(r.confirmer)}</div>
+          <div class="m">運行日 ${esc(r.opDate) || '（なし）'}／社員番号 ${esc(r.emp) || '（なし）'}／${esc(r.vehicle)}／確認者：${esc(r.confirmer)}</div>
           <div>アルコール ${esc(r.alc)} mg/L　${esc(r.result)}${r.ng ? '　⚠️' + esc(r.ng) : ''}</div>
           ${odo ? `<div>${odo}</div>` : ''}
           ${r.notes ? `<div class="m">備考：${esc(r.notes)}</div>` : ''}
@@ -974,7 +976,7 @@ function openEdit(id) {
 function closeEdit() { editId = ''; document.getElementById('adminEdit').style.display = 'none'; }
 function onEditFieldChange() {
   const r = adminRecs[editId] || {};
-  const map = { notes: r.notes, odoStart: r.odoStart, odoEnd: r.odoEnd, vehicleNo: r.vehicle, confirmedBy: r.confirmer };
+  const map = { notes: r.notes, odoStart: r.odoStart, odoEnd: r.odoEnd, vehicleNo: r.vehicle, confirmedBy: r.confirmer, opDate: r.opDate };
   document.getElementById('editValue').value = map[document.getElementById('editField').value] ?? '';
 }
 async function saveEdit() {
@@ -1091,8 +1093,7 @@ function updateAlcDisplay() {
   if (isNaN(val)) { el.textContent = '---'; el.className = 'alc-value'; return; }
   el.textContent = val.toFixed(3);
   if (val === 0)       { el.className = 'alc-value alc-ok'; }
-  else if (val < 0.15) { el.className = 'alc-value alc-warn'; }
-  else                 { el.className = 'alc-value alc-ng'; }
+  else                 { el.className = 'alc-value alc-ng'; }   // 0より大きければNG
 }
 
 // =====================================================
@@ -1166,7 +1167,7 @@ function validateStep(n) {
 // =====================================================
 function buildSummary() {
   const alc = parseFloat(document.getElementById('alcValue').value) || 0;
-  const isOk = alc < 0.15;
+  const isOk = alc <= 0;   // 0ならOK、0より大きければNG
   const timing = document.querySelector('input[name=timing]:checked').value;
   const temp = document.getElementById('temperature').value;
 
@@ -1231,7 +1232,7 @@ function buildSummary() {
 function collectNgItems() {
   const items = [];
   const alc = parseFloat(document.getElementById('alcValue').value) || 0;
-  if (alc >= 0.15) items.push(`アルコール検出（${alc.toFixed(3)} mg/L）`);
+  if (alc > 0) items.push(`アルコール検出（${alc.toFixed(3)} mg/L）`);   // 0より大きければNG
   if (isAfter()) {
     // 降車時：健康チェック・車両点検は対象外。傷・破損のみ
     if (document.querySelector('input[name=damage]:checked')?.value === 'あり') items.push('降車時：車両に傷・破損あり');
