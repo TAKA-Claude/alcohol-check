@@ -156,6 +156,19 @@
   .pin-show { font-size: 40px; font-weight: 900; letter-spacing: 8px; text-align: center; padding: 16px;
               background: #fffbeb; border: 2px dashed var(--warn); border-radius: 10px; margin: 10px 0; }
 
+  .trip-banner { border-radius: 10px; padding: 10px 12px; margin-bottom: 12px; font-size: 13px; line-height: 1.6;
+                 background: #fffbeb; border: 1.5px solid var(--warn); }
+  .trip-banner b { font-size: 14px; }
+  .trip-dialog { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: none; align-items: center;
+                 justify-content: center; z-index: 1000; padding: 20px; }
+  .trip-dialog .box { background: #fff; border-radius: 16px; padding: 22px 20px; max-width: 420px; width: 100%; }
+  .trip-dialog .t { font-size: 17px; font-weight: 800; margin-bottom: 8px; }
+  .trip-dialog .b { font-size: 14px; line-height: 1.7; margin-bottom: 14px; }
+  .trip-dialog button { width: 100%; padding: 14px; border-radius: 10px; font-size: 15px; font-weight: 800;
+                        border: 2px solid var(--primary); cursor: pointer; margin-top: 8px; }
+  .trip-dialog .go { background: var(--primary); color: #fff; }
+  .trip-dialog .stay { background: #fff; color: var(--primary); }
+
   /* ステップ非表示 */
   .step-content { display: none; }
   .step-content.active { display: block; }
@@ -242,6 +255,7 @@
       <div class="tab-row">
         <button id="tabRec" onclick="adminTab('rec')">記録の閲覧・修正</button>
         <button id="tabStaff" onclick="adminTab('staff')">社員とPIN</button>
+        <button id="tabTrip" onclick="adminTab('trip')">運行中</button>
       </div>
       <div id="adminMsg" class="msg-err"></div>
 
@@ -275,6 +289,7 @@
       </div>
 
       <div id="adminStaff"></div>
+      <div id="adminTrip"></div>
       <div id="adminPinShow"></div>
 
       <div class="btn-nav">
@@ -287,6 +302,8 @@
   <div class="step-content" id="step0">
     <div class="card">
       <div class="card-title">📋 基本情報</div>
+
+      <div id="tripBanner" class="trip-banner" style="display:none"></div>
 
       <div class="form-row">
         <label>乗務員名<span class="req">*</span></label>
@@ -314,6 +331,7 @@
             <label for="t_after">🌙 乗務後（降車時）</label>
           </div>
         </div>
+        <div id="timingHint" style="font-size:12px;color:var(--muted);margin-top:4px"></div>
       </div>
 
       <div class="form-row">
@@ -626,6 +644,16 @@
   </div>
 </div>
 
+<!-- 乗務前から6時間たったときの確認 -->
+<div class="trip-dialog" id="tripDialog">
+  <div class="box">
+    <div class="t">⏰ 乗務前から <span id="tdHours"></span> たっています</div>
+    <div class="b" id="tdBody"></div>
+    <button class="stay" onclick="tripStillDriving()">🚗 まだ運行中です</button>
+    <button class="go" onclick="tripForgot()">🌙 乗務後のチェックを忘れていました（今から入力）</button>
+  </div>
+</div>
+
 <!-- ローディング -->
 <div class="loading-overlay" id="loadingOverlay" style="display:none">
   <div class="loading-box">
@@ -794,6 +822,8 @@ function setLoginMsg(t) { document.getElementById('loginMsg').textContent = t ||
 
 function toLogin(msg) {
   authToken = ''; adminOn = false; adminToken = '';
+  openTrip = null; tripKnown = false; tripSnoozeUntil = 0;
+  document.getElementById('tripDialog').style.display = 'none';
   sessionStorage.removeItem('authToken');
   document.getElementById('userBox').style.display = 'none';
   const sel = document.getElementById('staffName');
@@ -847,6 +877,64 @@ async function doLogin() {
   }
   btn.disabled = false; btn.textContent = 'ログイン';
 }
+
+// =====================================================
+// 運行（乗務前→乗務後）の状態：乗務後が入るまで、次の乗務前は記録できない
+// 乗務前から noticeHours 時間たったら「運行中？入力忘れ？」と確認する
+// =====================================================
+let openTrip = null, tripKnown = false, tripFetchedAt = 0, noticeHours = 6, tripSnoozeUntil = 0;
+function tripElapsedHours() {
+  return openTrip ? (openTrip.hours * 3600000 + (Date.now() - tripFetchedAt)) / 3600000 : 0;
+}
+function fmtHM(h) { const m = Math.floor(h * 60); return Math.floor(m / 60) + '時間' + (m % 60) + '分'; }
+function applyTrip(m) {
+  if (!('openTrip' in m)) return;                       // 古い応答：何もしない
+  tripKnown = true; openTrip = m.openTrip || null; tripFetchedAt = Date.now();
+  if (m.noticeHours) noticeHours = m.noticeHours;
+  applyTripState(); checkTripOverdue();
+}
+function applyTripState() {
+  const b = document.getElementById('tripBanner'), hint = document.getElementById('timingHint');
+  const tb = document.getElementById('t_before'), ta = document.getElementById('t_after');
+  const vsel = document.getElementById('vehicleNo');
+  if (!tripKnown) { b.style.display = 'none'; hint.textContent = ''; tb.disabled = false; ta.disabled = false; vsel.disabled = false; renderStepper(); return; }
+  if (openTrip) {
+    b.style.display = 'block';
+    b.innerHTML = `<b>🚗 運行中の記録があります</b><br>乗務前：${esc(openTrip.startText)}（${esc(openTrip.vehicle)}）<br>先に【乗務後】を入力してください。終わるまで、次の乗務前は記録できません。`;
+    tb.disabled = true; ta.disabled = false; ta.checked = true;
+    if (![...vsel.options].some(o => o.value === openTrip.vehicle)) {
+      const o = document.createElement('option'); o.value = openTrip.vehicle; o.textContent = openTrip.vehicle; vsel.appendChild(o);
+    }
+    vsel.value = openTrip.vehicle; vsel.disabled = true;
+    hint.textContent = '乗務前と同じ車両で、乗務後を入力します';
+  } else {
+    b.style.display = 'none';
+    tb.disabled = false; tb.checked = true; ta.disabled = true; ta.checked = false;
+    vsel.disabled = false;
+    hint.textContent = '乗務後は、乗務前を記録したあとに選べます';
+  }
+  renderStepper();
+}
+function checkTripOverdue() {
+  const dlg = document.getElementById('tripDialog');
+  if (!authToken || !openTrip || adminOn || currentKey === 'stepLogin' || currentKey === 'stepChangePin') { dlg.style.display = 'none'; return; }
+  const h = tripElapsedHours();
+  if (h < noticeHours || Date.now() < tripSnoozeUntil) { dlg.style.display = 'none'; return; }
+  document.getElementById('tdHours').textContent = fmtHM(h);
+  document.getElementById('tdBody').innerHTML =
+    `${esc(openTrip.startText)} に「乗務前」を記録した（${esc(openTrip.vehicle)}）まま、「乗務後」がまだ入力されていません。<br>` +
+    `<b>いまも運行中ですか？ それとも、乗務後のチェックを忘れていませんか？</b>`;
+  dlg.style.display = 'flex';
+}
+function tripStillDriving() {                          // 運行中：2時間あとに、もう一度確認する
+  tripSnoozeUntil = Date.now() + 2 * 3600000;
+  document.getElementById('tripDialog').style.display = 'none';
+}
+function tripForgot() {                                // 入力忘れ：乗務後の入力へ
+  document.getElementById('tripDialog').style.display = 'none';
+  applyTripState(); showStep('step0');
+}
+setInterval(checkTripOverdue, 60000);
 
 let cpForced = false;
 function openChangePin(forced) {
@@ -921,6 +1009,7 @@ function fillSelect(id, list) {
 function applyMaster(m) {
   fillSelect('vehicleNo',   m.vehicles);
   fillSelect('confirmedBy', m.confirmers);
+  applyTrip(m);
 }
 async function loadMaster() {
   try {
@@ -971,8 +1060,10 @@ let adminRecs = {};
 async function adminTab(t) {
   document.getElementById('tabRec').classList.toggle('on', t === 'rec');
   document.getElementById('tabStaff').classList.toggle('on', t === 'staff');
+  document.getElementById('tabTrip').classList.toggle('on', t === 'trip');
   document.getElementById('adminRec').style.display   = t === 'rec'   ? 'block' : 'none';
   document.getElementById('adminStaff').style.display = t === 'staff' ? 'block' : 'none';
+  document.getElementById('adminTrip').style.display  = t === 'trip'  ? 'block' : 'none';
   document.getElementById('adminPinShow').innerHTML = '';
   closeEdit(); adminMsg('読み込み中...');
   try {
@@ -993,6 +1084,18 @@ async function adminTab(t) {
           <button class="mini-btn" onclick="openEdit('${esc(r.id)}')">✏️ 修正</button>
         </div>`;
       }).join('') || '<p style="font-size:13px;color:var(--muted)">記録がありません</p>';
+    } else if (t === 'trip') {
+      const j = await api('adminListOpenTrips');
+      adminMsg(j.status === 'ok' ? '' : (j.message || 'エラー'));
+      const nh = j.noticeHours || 6;
+      document.getElementById('adminTrip').innerHTML =
+        '<p style="font-size:12px;color:var(--muted);margin-bottom:8px">「乗務前」だけ記録されて、「乗務後」がまだの運行です。まず本人に確認してください。本人が遅れて乗務後を入力できる場合は、本人に入力してもらうのが一番正確です（入力するまで、本人は次の乗務前ができません）。どうしても入力できないときだけ「運行を閉じる」を使います（理由が記録に残り、乗務後の記録は「なし」のままです）。</p>' +
+        ((j.trips || []).map(x => `<div class="rec-card">
+          <div class="h">${esc(x.name)}　<span class="m">社員番号 ${esc(x.emp)}</span></div>
+          <div class="m">乗務前 ${esc(x.startText)}／${esc(x.vehicle)}／運行日 ${esc(x.opDate)}</div>
+          <div>${x.overdue ? '⚠️ ' : ''}経過 ${esc(fmtHM(x.hours))}${x.overdue ? '（' + nh + '時間を超えています）' : ''}</div>
+          <button class="mini-btn" onclick="adminCloseTrip('${esc(x.id)}','${esc(x.name)}')">🔚 運行を閉じる（乗務後なし）</button>
+        </div>`).join('') || '<p style="font-size:13px;color:var(--muted)">運行中の人はいません</p>');
     } else {
       const j = await api('adminListStaff');
       adminMsg(j.status === 'ok' ? '' : (j.message || 'エラー'));
@@ -1005,6 +1108,17 @@ async function adminTab(t) {
           ${x.locked ? `<button class="mini-btn" onclick="adminDoUnlock('${esc(x.emp)}')">🔓 ロック解除</button>` : ''}
         </div>`).join('');
     }
+  } catch (e) { if (e.message !== 'auth' && e.message !== 'adminauth') adminMsg('通信できませんでした'); }
+}
+
+async function adminCloseTrip(id, name) {
+  const reason = (prompt(name + ' さんの運行を、乗務後なしで閉じます。\n理由を入力してください（例：本人に確認。乗務後の入力忘れ）') || '').trim();
+  if (!reason) return;
+  if (!confirm('この運行を閉じます。\n・乗務後の記録は「なし」のままです（月末の突き合わせでは「未実施」になります）\n・理由と操作が記録に残ります\nよろしいですか？')) return;
+  try {
+    const j = await api('adminCloseTrip', { id: id, reason: reason });
+    await adminTab('trip');
+    adminMsg(j.status === 'ok' ? '運行を閉じました' : (j.message || '閉じられませんでした'));
   } catch (e) { if (e.message !== 'auth' && e.message !== 'adminauth') adminMsg('通信できませんでした'); }
 }
 
@@ -1421,8 +1535,10 @@ async function submitForm() {
       if (!after) localStorage.setItem('odoStart', document.getElementById('odoValue').value);
       clearDraft();
       showResult(true, json, isNG, ngItems);
+      loadMaster();                                  // 運行中の状態を更新（乗務前→乗務後の制限）
     } else {
       showResult(false, json, false, []);
+      if (json.code === 'open_trip' || json.code === 'vehicle_mismatch') loadMaster();
     }
   } catch(err) {
     document.getElementById('loadingOverlay').style.display = 'none';
@@ -1487,6 +1603,7 @@ function resetForm() {
     const el = document.getElementById(id); if(el) el.innerHTML='';
   });
   updateAlcDisplay();
+  applyTripState();
   showStep('step0');
 }
 </script>
