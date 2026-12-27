@@ -644,6 +644,9 @@
   </div>
 </div>
 
+<!-- 版No.（毎回の更新で、下の APP_VERSION と APP_DATE を書き換える） -->
+<div id="appVersion" style="text-align:center;font-size:12px;color:var(--muted);padding:14px 0 28px"></div>
+
 <!-- 乗務前から6時間たったときの確認 -->
 <div class="trip-dialog" id="tripDialog">
   <div class="box">
@@ -666,6 +669,8 @@
 // =====================================================
 // 設定（★ここだけ変更）
 // =====================================================
+const APP_VERSION = 'v11';
+const APP_DATE = '2026-12-27';
 const GAS_URL = 'https://script.google.com/macros/s/AKfycby7O9ZD9qn0Awd27Vsj6BHsoqZkPbNqZ8pCFWWrjjHy8a0EhoZHCafaCyx50Id6bjny/exec';
 
 // =====================================================
@@ -688,6 +693,7 @@ const INSPECTION_ITEMS = [
 // 状態管理
 // =====================================================
 let currentKey = 'stepLogin';
+document.getElementById('appVersion').textContent = 'アルコールチェック記録　版No. ' + APP_VERSION + '（' + APP_DATE + '）';
 // 乗務前：基本→検知→健康→点検→確認 ／ 乗務後（降車時）：基本→検知→傷確認→確認
 const FLOWS = {
   before: ['step0','step1','step2','step3','step4'],
